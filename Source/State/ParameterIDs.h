@@ -154,17 +154,17 @@ namespace ParamIDs
         p.push_back(std::make_unique<APF>(juce::ParameterID{tsLevel, 1}, "TS808 Level", NR{0.0f, 1.0f, 0.001f}, 0.7f));
 
         // RAT-style Distortion
-        p.push_back(std::make_unique<APB>(juce::ParameterID{distBypass, 1}, "Distortion Bypass", true));
-        p.push_back(std::make_unique<APF>(juce::ParameterID{distGain, 1}, "Distortion Gain", NR{0.0f, 1.0f, 0.001f}, 0.55f));
-        p.push_back(std::make_unique<APF>(juce::ParameterID{distFilter, 1}, "Distortion Filter", NR{0.0f, 1.0f, 0.001f}, 0.5f));
-        p.push_back(std::make_unique<APF>(juce::ParameterID{distLevel, 1}, "Distortion Level", NR{0.0f, 1.0f, 0.001f}, 0.6f));
+        p.push_back(std::make_unique<APB>(juce::ParameterID{distBypass, 2}, "Distortion Bypass", true));
+        p.push_back(std::make_unique<APF>(juce::ParameterID{distGain, 2}, "Distortion Gain", NR{0.0f, 1.0f, 0.001f}, 0.55f));
+        p.push_back(std::make_unique<APF>(juce::ParameterID{distFilter, 2}, "Distortion Filter", NR{0.0f, 1.0f, 0.001f}, 0.5f));
+        p.push_back(std::make_unique<APF>(juce::ParameterID{distLevel, 2}, "Distortion Level", NR{0.0f, 1.0f, 0.001f}, 0.6f));
 
         // Auto-Wah
         p.push_back(std::make_unique<APB>(juce::ParameterID{wahBypass, 1}, "Wah Bypass", true));
         p.push_back(std::make_unique<APF>(juce::ParameterID{wahPosition, 1}, "Wah Position", NR{0.0f, 1.0f, 0.001f}, 0.5f));
         p.push_back(std::make_unique<APF>(juce::ParameterID{wahQ, 1}, "Wah Q", NR{1.0f, 10.0f, 0.05f}, 4.5f));
         p.push_back(std::make_unique<APF>(juce::ParameterID{wahMix, 1}, "Wah Mix", NR{0.0f, 1.0f, 0.001f}, 1.0f));
-        p.push_back(std::make_unique<APF>(juce::ParameterID{wahSens, 1}, "Wah Sensitivity", NR{0.0f, 1.0f, 0.001f}, 0.6f));
+        p.push_back(std::make_unique<APF>(juce::ParameterID{wahSens, 2}, "Wah Sensitivity", NR{0.0f, 1.0f, 0.001f}, 0.6f));
 
         // Chorus
         p.push_back(std::make_unique<APB>(juce::ParameterID{chorusBypass, 1}, "Chorus Bypass", true));
