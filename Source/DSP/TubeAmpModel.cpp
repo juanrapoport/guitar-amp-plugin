@@ -104,8 +104,8 @@ namespace ToneForge
         stage2Gain.reset(sampleRate, 0.012);
         paDrive.reset(sampleRate, 0.015);
         outLevel.reset(sampleRate, 0.015);
-        sagAttackCoefficient = std::exp(-1.0f / (0.010f * static_cast<float>(sampleRate)));
-        sagReleaseCoefficient = std::exp(-1.0f / (0.150f * static_cast<float>(sampleRate)));
+        sagAttackCoefficient = 1.0f - std::exp(-1.0f / (0.010f * static_cast<float>(sampleRate)));
+        sagReleaseCoefficient = 1.0f - std::exp(-1.0f / (0.150f * static_cast<float>(sampleRate)));
         configureModel();
         updateToneStack();
         updatePowerAmpFilters();
