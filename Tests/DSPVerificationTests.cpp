@@ -1,5 +1,6 @@
 #include "../Source/PluginProcessor.h"
 #include "../Source/State/ParameterIDs.h"
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 
@@ -27,6 +28,21 @@ namespace
             for (int ch = 0; ch < buf.getNumChannels(); ++ch)
                 buf.setSample(ch, i, s);
         }
+    }
+
+    void setParameter(juce::AudioProcessorValueTreeState& apvts, const char* id, float value)
+    {
+        if (auto* parameter = apvts.getParameter(id))
+            parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+    }
+
+    float peakLevel(const juce::AudioBuffer<float>& buffer)
+    {
+        float peak = 0.0f;
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            for (int i = 0; i < buffer.getNumSamples(); ++i)
+                peak = std::max(peak, std::abs(buffer.getSample(ch, i)));
+        return peak;
     }
 }
 
@@ -80,8 +96,8 @@ int main()
         chain.resetOrderToDefault();
         const auto initialOrder = chain.serializeOrder();
 
-        // Move Delay (index 8) before Amp (index 4)
-        chain.moveNode(8, 4);
+        // Move Delay ahead of Amp while keeping the expanded default order.
+        chain.moveNode(9, 5);
         const auto reordered = chain.serializeOrder();
         if (reordered == initialOrder)
         {
@@ -103,6 +119,19 @@ int main()
             return 1;
         }
         std::cout << "[PASS] Dynamic chain reorder persisted: " << reordered << "\n";
+
+        chain.deserializeOrder("0,1,2,3,4,5,6,7,8,9,10,11");
+        const auto legacyOrder = chain.getOrder();
+        if (legacyOrder[0] != ToneForge::NodeId::Compressor
+            || legacyOrder[1] != ToneForge::NodeId::Overdrive
+            || legacyOrder[2] != ToneForge::NodeId::TubeScreamer
+            || legacyOrder[3] != ToneForge::NodeId::Distortion
+            || legacyOrder[4] != ToneForge::NodeId::Wah)
+        {
+            std::cerr << "FAIL: Legacy chain order did not insert DIST after TS808.\n";
+            return 1;
+        }
+        std::cout << "[PASS] Legacy 12-node chain order restored with DIST after TS808.\n";
     }
 
     // 4. Test MIDI Learn for Wah expression CC
@@ -151,7 +180,140 @@ int main()
         std::cout << "[PASS] Rubber Band pitch shifter (+5 st) processed 8 blocks cleanly.\n";
     }
 
-    // 6. Test Blind Tone Matching (ReferenceAnalyzer + Cepstral IR + Learn Input + Persistence)
+    // 6. Test the amp/distortion operating range at both oversampling factors.
+    {
+        auto& apvts = proc.getAPVTS();
+        auto& chain = proc.getSignalChain();
+        chain.resetOrderToDefault();
+        setParameter(apvts, ParamIDs::ampBypass, 0.0f);
+        setParameter(apvts, ParamIDs::ampBass, 0.5f);
+        setParameter(apvts, ParamIDs::ampMid, 0.5f);
+        setParameter(apvts, ParamIDs::ampTreble, 0.5f);
+        setParameter(apvts, ParamIDs::ampPresence, 0.5f);
+        setParameter(apvts, ParamIDs::ampMaster, 0.6f);
+        setParameter(apvts, ParamIDs::distBypass, 0.0f);
+        setParameter(apvts, ParamIDs::pitchSemitones, 0.0f);
+
+        for (int model = 1; model <= 3; ++model)
+        {
+            for (const float ampGain : { 0.0f, 0.5f, 1.0f })
+            {
+                for (int oversampling = 0; oversampling <= 1; ++oversampling)
+                {
+                    for (const float distGain : { 0.0f, 1.0f })
+                    {
+                        setParameter(apvts, ParamIDs::ampModel, static_cast<float>(model));
+                        setParameter(apvts, ParamIDs::ampGain, ampGain);
+                        setParameter(apvts, ParamIDs::oversampling, static_cast<float>(oversampling));
+                        setParameter(apvts, ParamIDs::distGain, distGain);
+                        float peak = 0.0f;
+                        for (int block = 0; block < 20; ++block)
+                        {
+                            fillSine(buf, 110.0, sr, 0.25f);
+                            proc.processBlock(buf, midi);
+                            if (!hasFiniteAudio(buf))
+                            {
+                                std::cerr << "FAIL: Non-finite audio for amp model " << model
+                                          << ", gain " << ampGain << ", OS " << oversampling
+                                          << ", DIST gain " << distGain << ".\n";
+                                return 1;
+                            }
+                            peak = std::max(peak, peakLevel(buf));
+                        }
+                        if (peak >= 2.0f)
+                        {
+                            std::cerr << "FAIL: Peak " << peak << " exceeded 2.0 for amp model " << model
+                                      << ", gain " << ampGain << ", OS " << oversampling
+                                      << ", DIST gain " << distGain << ".\n";
+                            return 1;
+                        }
+                    }
+                }
+            }
+        }
+        std::cout << "[PASS] Amp models 1-3 and DIST gain extremes stayed finite and below 2.0 peak.\n";
+
+        setParameter(apvts, ParamIDs::ampModel, 2.0f);
+        setParameter(apvts, ParamIDs::ampGain, 0.5f);
+        setParameter(apvts, ParamIDs::ampMaster, 0.6f);
+        setParameter(apvts, ParamIDs::oversampling, 1.0f);
+        auto& amp = chain.getAmpNode();
+        ToneForge::ProcessContextInfo context { sr, 120.0, 1 };
+        for (const int model : { 2, 3 })
+        {
+            setParameter(apvts, ParamIDs::ampModel, static_cast<float>(model));
+            amp.reset();
+            amp.updateParameters(apvts, context);
+            float peak = 0.0f;
+            for (int block = 0; block < 20; ++block)
+            {
+                fillSine(buf, 110.0, sr, 0.25f);
+                amp.process(buf, context);
+                peak = std::max(peak, peakLevel(buf));
+            }
+            std::cout << "[MEASURE] " << (model == 2 ? "5150" : "Dual Rectifier")
+                      << " default 110 Hz peak = " << peak << "\n";
+        }
+
+        setParameter(apvts, ParamIDs::ampMaster, 0.0f);
+        for (const int model : { 2, 3 })
+        {
+            setParameter(apvts, ParamIDs::ampModel, static_cast<float>(model));
+            amp.reset();
+            amp.updateParameters(apvts, context);
+            float peak = 0.0f;
+            for (int block = 0; block < 20; ++block)
+            {
+                fillSine(buf, 110.0, sr, 0.25f);
+                amp.process(buf, context);
+                peak = peakLevel(buf);
+            }
+            if (peak >= 1.0e-4f)
+            {
+                std::cerr << "FAIL: Amp master did not fade model " << model
+                          << " to silence (peak=" << peak << ").\n";
+                return 1;
+            }
+        }
+        std::cout << "[PASS] Amp master reached silence for models 2 and 3.\n";
+    }
+
+    // 7. Auto-Wah envelope should sweep the center frequency with signal level.
+    {
+        auto& apvts = proc.getAPVTS();
+        setParameter(apvts, ParamIDs::wahBypass, 0.0f);
+        setParameter(apvts, ParamIDs::wahSens, 1.0f);
+        setParameter(apvts, ParamIDs::wahPosition, 0.0f);
+        setParameter(apvts, ParamIDs::wahQ, 4.0f);
+        setParameter(apvts, ParamIDs::wahMix, 1.0f);
+        ToneForge::WahPedal wah;
+        const juce::dsp::ProcessSpec wahSpec { sr, static_cast<juce::uint32>(blockSize), 2 };
+        wah.prepare(wahSpec);
+        ToneForge::ProcessContextInfo context { sr, 120.0, 1 };
+        wah.updateParameters(apvts, context);
+
+        const auto runEnvelope = [&](float amplitude) {
+            for (int block = 0; block < 20; ++block)
+            {
+                fillSine(buf, 110.0, sr, amplitude);
+                wah.process(buf, context);
+            }
+            return wah.getCurrentCenterFrequency();
+        };
+        const float quietFrequency = runEnvelope(std::pow(10.0f, -50.0f / 20.0f));
+        wah.reset();
+        const float loudFrequency = runEnvelope(std::pow(10.0f, -6.0f / 20.0f));
+        if (!(loudFrequency > quietFrequency * 2.0f))
+        {
+            std::cerr << "FAIL: Auto-Wah frequency did not respond enough to level (quiet="
+                      << quietFrequency << ", loud=" << loudFrequency << ").\n";
+            return 1;
+        }
+        std::cout << "[PASS] Auto-Wah envelope sweep: quiet " << quietFrequency
+                  << " Hz, loud " << loudFrequency << " Hz.\n";
+    }
+
+    // 8. Test Blind Tone Matching (ReferenceAnalyzer + Cepstral IR + Learn Input + Persistence)
     {
         // Synthesize a 1-second harmonically rich saturated guitar-like WAV file
         const juce::File tmpWav = juce::File::getSpecialLocation(juce::File::tempDirectory)

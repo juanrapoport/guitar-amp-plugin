@@ -69,6 +69,7 @@ namespace ToneForgeUI
             case ToneForge::NodeId::Compressor:    bypassParam = ParamIDs::compBypass; break;
             case ToneForge::NodeId::Overdrive:     bypassParam = ParamIDs::odBypass; break;
             case ToneForge::NodeId::TubeScreamer:  bypassParam = ParamIDs::tsBypass; break;
+            case ToneForge::NodeId::Distortion:    bypassParam = ParamIDs::distBypass; break;
             case ToneForge::NodeId::Wah:           bypassParam = ParamIDs::wahBypass; break;
             case ToneForge::NodeId::Amp:           bypassParam = ParamIDs::ampBypass; break;
             case ToneForge::NodeId::EQ:            bypassParam = ParamIDs::eqBypass; break;

@@ -147,6 +147,8 @@ set(TONEFORGE_SOURCES
     Source/DSP/Pedals.cpp
     Source/DSP/AmpNode.h
     Source/DSP/AmpNode.cpp
+    Source/DSP/TubeAmpModel.h
+    Source/DSP/TubeAmpModel.cpp
     Source/DSP/EqNode.h
     Source/DSP/EqNode.cpp
     Source/DSP/CabinetNode.h

@@ -253,14 +253,108 @@ namespace ToneForge
         }
     }
 
+    void DistortionPedal::prepare(const juce::dsp::ProcessSpec& spec)
+    {
+        sampleRate = spec.sampleRate > 0.0 ? spec.sampleRate : 44100.0;
+        const size_t channels = std::max<size_t>(1, spec.numChannels);
+        os2x = std::make_unique<juce::dsp::Oversampling<float>>(
+            channels, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true);
+        os4x = std::make_unique<juce::dsp::Oversampling<float>>(
+            channels, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true);
+        os2x->initProcessing(spec.maximumBlockSize);
+        os4x->initProcessing(spec.maximumBlockSize);
+        smoothedGain.reset(sampleRate * 4.0, 0.015);
+        smoothedLevel.reset(sampleRate, 0.015);
+        smoothedGain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(6.0f));
+        smoothedLevel.setCurrentAndTargetValue(0.96f);
+        reset();
+    }
+
+    void DistortionPedal::reset()
+    {
+        if (os2x) os2x->reset();
+        if (os4x) os4x->reset();
+        hpInput.fill(0.0f);
+        hpOutput.fill(0.0f);
+        gainLpState.fill(0.0f);
+        toneLpState.fill(0.0f);
+    }
+
+    void DistortionPedal::updateParameters(juce::AudioProcessorValueTreeState& apvts, const ProcessContextInfo&)
+    {
+        bypassed = apvts.getRawParameterValue(ParamIDs::distBypass)->load() > 0.5f;
+        const float gain = apvts.getRawParameterValue(ParamIDs::distGain)->load();
+        filter = apvts.getRawParameterValue(ParamIDs::distFilter)->load();
+        const float level = apvts.getRawParameterValue(ParamIDs::distLevel)->load();
+        const float gainDb = juce::jmap(gain, 0.0f, 1.0f, 6.0f, 60.0f);
+        smoothedGain.setTargetValue(juce::Decibels::decibelsToGain(gainDb));
+        smoothedLevel.setTargetValue(juce::jmap(level, 0.0f, 1.0f, 0.0f, 1.6f));
+    }
+
+    void DistortionPedal::process(juce::AudioBuffer<float>& buffer, const ProcessContextInfo& ctx)
+    {
+        if (bypassed)
+            return;
+
+        const int numChannels = std::min(2, buffer.getNumChannels());
+        const int numSamples = buffer.getNumSamples();
+        if (numChannels == 0 || numSamples == 0)
+            return;
+
+        auto* os = (ctx.oversamplingIndex == 0) ? os2x.get() : os4x.get();
+        juce::dsp::AudioBlock<float> block(buffer);
+        auto osBlock = os->processSamplesUp(block);
+        const float osRate = static_cast<float>(sampleRate * (ctx.oversamplingIndex == 0 ? 2.0 : 4.0));
+        const float hpPole = std::exp(-juce::MathConstants<float>::twoPi * 60.0f / osRate);
+
+        // El filtro de entrada elimina graves antes de amplificar, como en una etapa real de guitarra.
+        for (size_t i = 0; i < osBlock.getNumSamples(); ++i)
+        {
+            const float gain = smoothedGain.getNextValue();
+            const float cutoff = juce::jlimit(3000.0f, 20000.0f, 1000000.0f / gain);
+            const float lpAmount = 1.0f - std::exp(-juce::MathConstants<float>::twoPi * cutoff / osRate);
+            for (size_t ch = 0; ch < osBlock.getNumChannels(); ++ch)
+            {
+                float* data = osBlock.getChannelPointer(ch);
+                const float input = data[i];
+                const float hp = hpPole * (hpOutput[ch] + input - hpInput[ch]);
+                hpInput[ch] = input;
+                hpOutput[ch] = hp;
+                const float prefiltered = gainLpState[ch] + lpAmount * (hp * gain - gainLpState[ch]);
+                gainLpState[ch] = prefiltered;
+                const float magnitude = std::abs(prefiltered);
+                // Esta curva conserva pendiente unitaria en cero y comprime gradualmente los picos.
+                data[i] = prefiltered / std::pow(1.0f + std::pow(magnitude, 2.5f), 0.4f);
+            }
+        }
+
+        os->processSamplesDown(block);
+        const float toneCutoff = 12000.0f * std::pow(600.0f / 12000.0f, filter);
+        const float toneAmount = 1.0f - std::exp(-juce::MathConstants<float>::twoPi * toneCutoff
+                                                  / static_cast<float>(sampleRate));
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float level = smoothedLevel.getNextValue();
+            for (int ch = 0; ch < numChannels; ++ch)
+            {
+                float& state = toneLpState[static_cast<size_t>(ch)];
+                const float input = buffer.getSample(ch, i);
+                state += toneAmount * (input - state);
+                buffer.setSample(ch, i, state * level);
+            }
+        }
+    }
+
     // =========================================================================
     // 4. WahPedal
     // =========================================================================
     void WahPedal::prepare(const juce::dsp::ProcessSpec& spec)
     {
         sampleRate = spec.sampleRate > 0.0 ? spec.sampleRate : 44100.0;
-        smoothedFreq.reset(sampleRate, 0.015);
-        smoothedFreq.setCurrentAndTargetValue(900.0f);
+        attackCoefficient = std::exp(-1.0f / (0.003f * static_cast<float>(sampleRate)));
+        releaseCoefficient = std::exp(-1.0f / (0.140f * static_cast<float>(sampleRate)));
+        envelope = 0.0f;
+        currentCenterFrequency.store(300.0f, std::memory_order_relaxed);
         for (size_t ch = 0; ch < 2; ++ch)
         {
             bpFilter[ch].prepare(spec);
@@ -271,6 +365,8 @@ namespace ToneForge
 
     void WahPedal::reset()
     {
+        envelope = 0.0f;
+        currentCenterFrequency.store(300.0f, std::memory_order_relaxed);
         for (size_t ch = 0; ch < 2; ++ch)
             bpFilter[ch].reset();
     }
@@ -279,12 +375,9 @@ namespace ToneForge
     {
         bypassed = apvts.getRawParameterValue(ParamIDs::wahBypass)->load() > 0.5f;
         position = apvts.getRawParameterValue(ParamIDs::wahPosition)->load();
+        sensitivity = apvts.getRawParameterValue(ParamIDs::wahSens)->load();
         qVal     = apvts.getRawParameterValue(ParamIDs::wahQ)->load();
         mix      = apvts.getRawParameterValue(ParamIDs::wahMix)->load();
-
-        // Exponential sweep from 350 Hz to 2200 Hz
-        const float targetFreq = 350.0f * std::pow(2200.0f / 350.0f, juce::jlimit(0.0f, 1.0f, position));
-        smoothedFreq.setTargetValue(targetFreq);
     }
 
     void WahPedal::process(juce::AudioBuffer<float>& buffer, const ProcessContextInfo&)
@@ -295,19 +388,31 @@ namespace ToneForge
         const int numChannels = std::min(2, buffer.getNumChannels());
         const int numSamples  = buffer.getNumSamples();
 
+        float centerFrequency = currentCenterFrequency.load(std::memory_order_relaxed);
         for (int i = 0; i < numSamples; ++i)
         {
-            const float freq = smoothedFreq.getNextValue();
+            float mono = 0.0f;
+            for (int ch = 0; ch < numChannels; ++ch)
+                mono += buffer.getSample(ch, i);
+            mono = std::abs(mono / static_cast<float>(numChannels));
+            // La envolvente sube rápido y cae despacio para seguir el ataque sin vibrar entre notas.
+            const float coefficient = mono > envelope ? attackCoefficient : releaseCoefficient;
+            envelope = coefficient * envelope + (1.0f - coefficient) * mono;
+            const float envDb = juce::Decibels::gainToDecibels(envelope, -80.0f);
+            const float envNorm = juce::jlimit(0.0f, 1.0f, (envDb + 50.0f) / 40.0f);
+            const float sweep = juce::jlimit(0.0f, 1.0f, position + sensitivity * envNorm);
+            centerFrequency = 300.0f * std::pow(3000.0f / 300.0f, sweep);
             for (int ch = 0; ch < numChannels; ++ch)
             {
                 auto& f = bpFilter[static_cast<size_t>(ch)];
-                f.setCutoffFrequency(freq);
+                f.setCutoffFrequency(centerFrequency);
                 f.setResonance(qVal);
                 const float dry = buffer.getSample(ch, i);
                 const float wet = f.processSample(0, dry) * 2.2f + dry * 0.2f;
                 buffer.setSample(ch, i, dry * (1.0f - mix) + wet * mix);
             }
         }
+        currentCenterFrequency.store(centerFrequency, std::memory_order_relaxed);
     }
 
     // =========================================================================

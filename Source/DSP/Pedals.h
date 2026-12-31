@@ -68,6 +68,29 @@ namespace ToneForge
         std::array<juce::dsp::IIR::Filter<float>, 2> toneLp;
     };
 
+    class DistortionPedal final : public ChainNode
+    {
+    public:
+        DistortionPedal() : ChainNode(NodeId::Distortion) {}
+        void prepare(const juce::dsp::ProcessSpec& spec) override;
+        void reset() override;
+        void updateParameters(juce::AudioProcessorValueTreeState& apvts, const ProcessContextInfo& ctx) override;
+        void process(juce::AudioBuffer<float>& buffer, const ProcessContextInfo& ctx) override;
+
+    private:
+        bool bypassed = true;
+        double sampleRate = 44100.0;
+        juce::SmoothedValue<float> smoothedGain;
+        juce::SmoothedValue<float> smoothedLevel;
+        float filter = 0.5f;
+        std::array<float, 2> hpInput {};
+        std::array<float, 2> hpOutput {};
+        std::array<float, 2> gainLpState {};
+        std::array<float, 2> toneLpState {};
+        std::unique_ptr<juce::dsp::Oversampling<float>> os2x;
+        std::unique_ptr<juce::dsp::Oversampling<float>> os4x;
+    };
+
     // 4. Wah / Expression Pedal (MIDI CC controllable)
     class WahPedal final : public ChainNode
     {
@@ -77,14 +100,19 @@ namespace ToneForge
         void reset() override;
         void updateParameters(juce::AudioProcessorValueTreeState& apvts, const ProcessContextInfo& ctx) override;
         void process(juce::AudioBuffer<float>& buffer, const ProcessContextInfo& ctx) override;
+        float getCurrentCenterFrequency() const noexcept { return currentCenterFrequency.load(std::memory_order_relaxed); }
 
     private:
         bool bypassed = true;
         float position = 0.5f;
+        float sensitivity = 0.6f;
         float qVal = 4.5f;
         float mix = 1.0f;
         double sampleRate = 44100.0;
-        juce::SmoothedValue<float> smoothedFreq;
+        float envelope = 0.0f;
+        float attackCoefficient = 0.0f;
+        float releaseCoefficient = 0.0f;
+        std::atomic<float> currentCenterFrequency { 300.0f };
         std::array<juce::dsp::StateVariableTPTFilter<float>, 2> bpFilter;
     };
 

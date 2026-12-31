@@ -20,6 +20,7 @@ namespace ToneForge
         Reverb,
         Freeze,
         DoublerLooper,
+        Distortion,
         Count
     };
 
@@ -31,6 +32,7 @@ namespace ToneForge
             NodeId::Compressor,
             NodeId::Overdrive,
             NodeId::TubeScreamer,
+            NodeId::Distortion,
             NodeId::Wah,
             NodeId::Amp,
             NodeId::EQ,
@@ -50,7 +52,8 @@ namespace ToneForge
             case NodeId::Compressor:    return "COMP";
             case NodeId::Overdrive:     return "OD-1";
             case NodeId::TubeScreamer:  return "TS808";
-            case NodeId::Wah:           return "WAH";
+            case NodeId::Distortion:    return "DIST";
+            case NodeId::Wah:           return "A-WAH";
             case NodeId::Amp:           return "AMP";
             case NodeId::EQ:            return "EQ";
             case NodeId::Cabinet:       return "CAB";

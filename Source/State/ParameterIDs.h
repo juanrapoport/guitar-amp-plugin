@@ -30,11 +30,18 @@ namespace ParamIDs
     inline constexpr const char* tsTone         = "ts_tone";
     inline constexpr const char* tsLevel        = "ts_level";
 
-    // Wah / Expression
+    // RAT-style Distortion
+    inline constexpr const char* distBypass     = "dist_bypass";
+    inline constexpr const char* distGain       = "dist_gain";
+    inline constexpr const char* distFilter     = "dist_filter";
+    inline constexpr const char* distLevel      = "dist_level";
+
+    // Auto-Wah / Expression
     inline constexpr const char* wahBypass      = "wah_bypass";
     inline constexpr const char* wahPosition    = "wah_position";
     inline constexpr const char* wahQ           = "wah_q";
     inline constexpr const char* wahMix         = "wah_mix";
+    inline constexpr const char* wahSens        = "wah_sens";
 
     // Chorus
     inline constexpr const char* chorusBypass   = "chorus_bypass";
@@ -146,11 +153,18 @@ namespace ParamIDs
         p.push_back(std::make_unique<APF>(juce::ParameterID{tsTone, 1}, "TS808 Tone", NR{0.0f, 1.0f, 0.001f}, 0.6f));
         p.push_back(std::make_unique<APF>(juce::ParameterID{tsLevel, 1}, "TS808 Level", NR{0.0f, 1.0f, 0.001f}, 0.7f));
 
-        // Wah
+        // RAT-style Distortion
+        p.push_back(std::make_unique<APB>(juce::ParameterID{distBypass, 2}, "Distortion Bypass", true));
+        p.push_back(std::make_unique<APF>(juce::ParameterID{distGain, 2}, "Distortion Gain", NR{0.0f, 1.0f, 0.001f}, 0.55f));
+        p.push_back(std::make_unique<APF>(juce::ParameterID{distFilter, 2}, "Distortion Filter", NR{0.0f, 1.0f, 0.001f}, 0.5f));
+        p.push_back(std::make_unique<APF>(juce::ParameterID{distLevel, 2}, "Distortion Level", NR{0.0f, 1.0f, 0.001f}, 0.6f));
+
+        // Auto-Wah
         p.push_back(std::make_unique<APB>(juce::ParameterID{wahBypass, 1}, "Wah Bypass", true));
         p.push_back(std::make_unique<APF>(juce::ParameterID{wahPosition, 1}, "Wah Position", NR{0.0f, 1.0f, 0.001f}, 0.5f));
         p.push_back(std::make_unique<APF>(juce::ParameterID{wahQ, 1}, "Wah Q", NR{1.0f, 10.0f, 0.05f}, 4.5f));
         p.push_back(std::make_unique<APF>(juce::ParameterID{wahMix, 1}, "Wah Mix", NR{0.0f, 1.0f, 0.001f}, 1.0f));
+        p.push_back(std::make_unique<APF>(juce::ParameterID{wahSens, 2}, "Wah Sensitivity", NR{0.0f, 1.0f, 0.001f}, 0.6f));
 
         // Chorus
         p.push_back(std::make_unique<APB>(juce::ParameterID{chorusBypass, 1}, "Chorus Bypass", true));

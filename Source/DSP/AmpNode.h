@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ChainNode.h"
+#include "TubeAmpModel.h"
 #include <NAM/dsp.h>
 #include <NAM/get_dsp.h>
 #include <array>
@@ -55,6 +56,8 @@ namespace ToneForge
         // Oversamplers for non-linear internal amp stages
         std::unique_ptr<juce::dsp::Oversampling<float>> os2x;
         std::unique_ptr<juce::dsp::Oversampling<float>> os4x;
+        TubeAmpModel tubeAmpModel;
+        int tubeModelOsFactor = -1;
 
         // Tone stack & voicing biquads (per channel)
         std::array<juce::dsp::IIR::Filter<float>, 2> preShapeFilter;
