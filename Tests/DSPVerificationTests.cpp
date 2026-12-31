@@ -254,6 +254,28 @@ int main()
             std::cout << "[MEASURE] " << (model == 2 ? "5150" : "Dual Rectifier")
                       << " default 110 Hz peak = " << peak << "\n";
         }
+
+        setParameter(apvts, ParamIDs::ampMaster, 0.0f);
+        for (const int model : { 2, 3 })
+        {
+            setParameter(apvts, ParamIDs::ampModel, static_cast<float>(model));
+            amp.reset();
+            amp.updateParameters(apvts, context);
+            float peak = 0.0f;
+            for (int block = 0; block < 20; ++block)
+            {
+                fillSine(buf, 110.0, sr, 0.25f);
+                amp.process(buf, context);
+                peak = peakLevel(buf);
+            }
+            if (peak >= 1.0e-4f)
+            {
+                std::cerr << "FAIL: Amp master did not fade model " << model
+                          << " to silence (peak=" << peak << ").\n";
+                return 1;
+            }
+        }
+        std::cout << "[PASS] Amp master reached silence for models 2 and 3.\n";
     }
 
     // 7. Auto-Wah envelope should sweep the center frequency with signal level.

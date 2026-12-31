@@ -144,7 +144,7 @@ namespace ToneForge
         const bool is5150 = activeModel == EVH5150;
         stageCount = is5150 ? 4 : 3;
         sagAmount = is5150 ? 0.12f : 0.35f;
-        outputTrim = is5150 ? 0.40f : 0.34f;
+        outputTrim = is5150 ? 0.576f : 0.49f;
         const float preHighPass = is5150 ? 110.0f : 60.0f;
         const float brightFrequency = 2000.0f;
         const float highPassHz[4] = { is5150 ? 25.0f : 20.0f, is5150 ? 160.0f : 90.0f,
@@ -244,7 +244,7 @@ namespace ToneForge
             paDriveTarget = activeModel == EVH5150
                 ? juce::jmap(master, 0.0f, 1.0f, 1.0f, 4.0f)
                 : juce::jmap(master, 0.0f, 1.0f, 1.2f, 4.5f);
-            outLevelTarget = juce::jmap(master, 0.0f, 1.0f, 0.70f, 1.15f) * outputTrim;
+            outLevelTarget = juce::jmap(master, 0.0f, 1.0f, 0.0f, 1.15f) * outputTrim;
             paDrive.setTargetValue(paDriveTarget);
             outLevel.setTargetValue(outLevelTarget);
         }
