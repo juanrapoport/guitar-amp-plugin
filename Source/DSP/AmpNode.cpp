@@ -15,27 +15,6 @@ namespace ToneForge
             return s / (1.0f + 0.12f * std::abs(s));
         }
 
-        inline float waveshape5150(float x, float drive) noexcept
-        {
-            // Cascaded 3-stage asymmetric high-gain preamp + tight power-amp compression
-            const float preGain = juce::jmap(drive, 0.0f, 1.0f, 3.0f, 42.0f);
-            float s = std::tanh(x * preGain + 0.08f) - std::tanh(0.08f);
-            s = std::tanh(s * 2.4f - 0.05f) + std::tanh(0.05f);
-            s = std::tanh(s * 1.65f);
-            return s * 0.72f;
-        }
-
-        inline float waveshapeDualRec(float x, float drive) noexcept
-        {
-            // Thick rectifier saturation: broader knee + harmonic warmth + slight sag
-            const float preGain = juce::jmap(drive, 0.0f, 1.0f, 2.8f, 36.0f);
-            float s = x * preGain;
-            // Asymmetric tube triode curve
-            s = (s >= 0.0f) ? std::tanh(s * 1.15f) : (std::tanh(s * 0.85f) * 1.08f);
-            // Second gain stage with soft cubic warmth
-            s = std::tanh(s * 2.1f + 0.15f * s * s * s);
-            return s * 0.76f;
-        }
     }
 
     void AmpNode::prepare(const juce::dsp::ProcessSpec& spec)
@@ -50,6 +29,7 @@ namespace ToneForge
             channels, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true);
         os2x->initProcessing(static_cast<size_t>(maxBlockSize));
         os4x->initProcessing(static_cast<size_t>(maxBlockSize));
+        tubeModelOsFactor = -1;
 
         const int jcMaxDelay = static_cast<int>(sampleRate * 0.04) + 16;
         for (size_t ch = 0; ch < 2; ++ch)
@@ -75,7 +55,8 @@ namespace ToneForge
                 namModel->Reset(sampleRate, maxBlockSize);
         }
 
-        updateToneStack();
+        if (modelIndex == NAMModel || modelIndex == JazzChorus)
+            updateToneStack();
         reset();
     }
 
@@ -83,6 +64,7 @@ namespace ToneForge
     {
         if (os2x) os2x->reset();
         if (os4x) os4x->reset();
+        tubeAmpModel.reset();
         jcLfoPhase = 0.0f;
 
         for (size_t ch = 0; ch < 2; ++ch)
@@ -109,7 +91,8 @@ namespace ToneForge
         master          = apvts.getRawParameterValue(ParamIDs::ampMaster)->load();
         jcChorusEnabled = apvts.getRawParameterValue(ParamIDs::ampJcChorus)->load() > 0.5f;
 
-        updateToneStack();
+        if (modelIndex == NAMModel || modelIndex == JazzChorus)
+            updateToneStack();
     }
 
     void AmpNode::updateToneStack()
@@ -244,6 +227,33 @@ namespace ToneForge
         if (numChannels == 0 || numSamples == 0)
             return;
 
+        if (modelIndex == EVH5150 || modelIndex == MesaDualRec)
+        {
+            const int factor = ctx.oversamplingIndex == 0 ? 2 : 4;
+            if (tubeModelOsFactor != factor)
+            {
+                tubeAmpModel.prepare(sampleRate * static_cast<double>(factor), 2);
+                tubeModelOsFactor = factor;
+            }
+
+            tubeAmpModel.setParameters(modelIndex == EVH5150 ? TubeAmpModel::EVH5150 : TubeAmpModel::MesaDualRec,
+                                       gain, bass, mid, treble, presence, master);
+            auto* ampOs = (factor == 2) ? os2x.get() : os4x.get();
+            juce::dsp::AudioBlock<float> ampBlock(buffer);
+            auto oversampledBlock = ampOs->processSamplesUp(ampBlock);
+            tubeAmpModel.process(oversampledBlock);
+            ampOs->processSamplesDown(ampBlock);
+
+            for (int ch = 0; ch < numChannels; ++ch)
+            {
+                float* data = buffer.getWritePointer(ch);
+                auto& blocker = dcBlocker[static_cast<size_t>(ch)];
+                for (int i = 0; i < numSamples; ++i)
+                    data[i] = blocker.processSample(data[i]);
+            }
+            return;
+        }
+
         // Pre-shaping HPF
         for (int ch = 0; ch < numChannels; ++ch)
         {
@@ -267,16 +277,6 @@ namespace ToneForge
             {
                 for (size_t i = 0; i < osSamples; ++i)
                     data[i] = waveshapeJazzChorus(data[i], gain);
-            }
-            else if (modelIndex == EVH5150)
-            {
-                for (size_t i = 0; i < osSamples; ++i)
-                    data[i] = waveshape5150(data[i], gain);
-            }
-            else // MesaDualRec
-            {
-                for (size_t i = 0; i < osSamples; ++i)
-                    data[i] = waveshapeDualRec(data[i], gain);
             }
         }
 

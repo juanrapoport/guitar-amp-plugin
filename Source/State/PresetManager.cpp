@@ -148,7 +148,8 @@ namespace ToneForge
                 { ParamIDs::compBypass, 0.0f }, { ParamIDs::compThreshold, -18.0f }, { ParamIDs::compRatio, 2.5f },
                 { ParamIDs::odBypass, 0.0f }, { ParamIDs::odDrive, 0.58f }, { ParamIDs::odTone, 0.54f }, { ParamIDs::odLevel, 0.72f },
                 { ParamIDs::tsBypass, 1.0f },
-                { ParamIDs::wahBypass, 0.0f }, { ParamIDs::wahPosition, 0.55f }, { ParamIDs::wahQ, 4.0f }, { ParamIDs::wahMix, 0.85f },
+                { ParamIDs::wahBypass, 0.0f }, { ParamIDs::wahPosition, 0.15f },
+                { ParamIDs::wahSens, 0.65f }, { ParamIDs::wahQ, 4.0f }, { ParamIDs::wahMix, 0.85f },
                 { ParamIDs::chorusBypass, 1.0f }, { ParamIDs::delayBypass, 1.0f },
                 { ParamIDs::reverbBypass, 0.0f }, { ParamIDs::reverbSize, 0.45f }, { ParamIDs::reverbMix, 0.22f },
                 { ParamIDs::freezeBypass, 1.0f }, { ParamIDs::doublerBypass, 1.0f },
@@ -178,6 +179,9 @@ namespace ToneForge
             };
             factoryPresets.push_back(std::move(p));
         }
+
+        for (auto& preset : factoryPresets)
+            preset.values.emplace_back(ParamIDs::distBypass, 1.0f);
     }
 
     juce::String PresetManager::getFactoryPresetName(int index) const

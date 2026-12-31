@@ -1,25 +1,38 @@
 #include "PluginEditor.h"
 #include "State/ParameterIDs.h"
+#include <algorithm>
+#include <cmath>
 
 using namespace ToneForgeUI;
 
 ToneForgeAudioProcessorEditor::ToneForgeAudioProcessorEditor(ToneForgeAudioProcessor& p)
     : AudioProcessorEditor(&p),
       processor(p),
+      content(*this),
       signalChainBar(p.getSignalChain(), p.getAPVTS(), [this]() { rebuildPedalRackOrder(); }),
       ampSection(p),
       cabinetEqSection(p),
       toneMatchSection(p)
 {
     setLookAndFeel(&lookAndFeel);
-    setSize(1280, 820);
     setResizable(true, true);
-    setResizeLimits(1060, 700, 1920, 1200);
+    getConstrainer()->setFixedAspectRatio(1280.0 / 820.0);
+    setResizeLimits(640, 410, 1920, 1230);
+    if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+    {
+        const auto userArea = display->userArea;
+        const float scale = std::min({ 1.0f, 0.92f * static_cast<float>(userArea.getWidth()) / 1280.0f,
+                                       0.92f * static_cast<float>(userArea.getHeight()) / 820.0f });
+        setSize(static_cast<int>(std::round(1280.0f * scale)), static_cast<int>(std::round(820.0f * scale)));
+    }
+    else
+        setSize(1280, 820);
+    addAndMakeVisible(content);
 
     rigTabBtn.onClick       = [this]() { setActiveTab(0); };
     toneMatchTabBtn.onClick = [this]() { setActiveTab(1); };
-    addAndMakeVisible(rigTabBtn);
-    addAndMakeVisible(toneMatchTabBtn);
+    content.addAndMakeVisible(rigTabBtn);
+    content.addAndMakeVisible(toneMatchTabBtn);
 
     auto& apvts = processor.getAPVTS();
 
@@ -39,15 +52,15 @@ ToneForgeAudioProcessorEditor::ToneForgeAudioProcessorEditor(ToneForgeAudioProce
             cabinetEqSection.refreshState();
         }
     };
-    addAndMakeVisible(presetBox);
+    content.addAndMakeVisible(presetBox);
 
     savePresetBtn.onClick = [this]() { saveUserPreset(); };
     loadPresetBtn.onClick = [this]() { loadUserPreset(); };
-    addAndMakeVisible(savePresetBtn);
-    addAndMakeVisible(loadPresetBtn);
+    content.addAndMakeVisible(savePresetBtn);
+    content.addAndMakeVisible(loadPresetBtn);
 
     // Input, Gate, Pitch, Output controls
-    addAndMakeVisible(gateBtn);
+    content.addAndMakeVisible(gateBtn);
     gateAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(apvts, ParamIDs::gateEnabled, gateBtn);
 
     auto initTopKnob = [this](juce::Slider& s, juce::Label& l, const juce::String& txt, juce::Colour col) {
@@ -57,8 +70,8 @@ ToneForgeAudioProcessorEditor::ToneForgeAudioProcessorEditor(ToneForgeAudioProce
         l.setFont(juce::FontOptions(9.5f, juce::Font::bold));
         l.setJustificationType(juce::Justification::centred);
         l.setColour(juce::Label::textColourId, Colors::textMuted);
-        addAndMakeVisible(s);
-        addAndMakeVisible(l);
+        content.addAndMakeVisible(s);
+        content.addAndMakeVisible(l);
     };
 
     initTopKnob(inputGainSlider,    inLabel,    "IN GAIN", Colors::accentCyan);
@@ -66,21 +79,36 @@ ToneForgeAudioProcessorEditor::ToneForgeAudioProcessorEditor(ToneForgeAudioProce
     initTopKnob(pitchSlider,        pitchLabel, "PITCH",   Colors::accentPurple);
     initTopKnob(outputMasterSlider, outLabel,   "MASTER",  Colors::accentGreen);
 
+    pitchSlider.setPopupDisplayEnabled(true, true, this);
+    pitchSlider.setDoubleClickReturnValue(true, 0.0);
+    pitchSlider.setTextValueSuffix(" st");
+    pitchSlider.textFromValueFunction = [](double value) {
+        const int semitones = static_cast<int>(std::round(value));
+        const auto sign = semitones > 0 ? "+" : "";
+        return juce::String(sign) + juce::String(semitones) + " st";
+    };
+
     inGainAtt     = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, ParamIDs::inputGain, inputGainSlider);
     gateThreshAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, ParamIDs::gateThreshold, gateThreshSlider);
     pitchAtt      = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, ParamIDs::pitchSemitones, pitchSlider);
     outMasterAtt  = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, ParamIDs::outputMaster, outputMasterSlider);
+    pitchSlider.onValueChange = [this]() {
+        const int semitones = static_cast<int>(std::round(pitchSlider.getValue()));
+        const auto sign = semitones > 0 ? "+" : "";
+        pitchLabel.setText(juce::String("PITCH ") + sign + juce::String(semitones) + "st", juce::dontSendNotification);
+    };
+    pitchSlider.onValueChange();
 
-    addAndMakeVisible(inputMeter);
-    addAndMakeVisible(outputMeter);
-    addAndMakeVisible(tunerView);
+    content.addAndMakeVisible(inputMeter);
+    content.addAndMakeVisible(outputMeter);
+    content.addAndMakeVisible(tunerView);
 
-    addAndMakeVisible(signalChainBar);
-    addAndMakeVisible(ampSection);
-    addAndMakeVisible(cabinetEqSection);
-    addChildComponent(toneMatchSection);
+    content.addAndMakeVisible(signalChainBar);
+    content.addAndMakeVisible(ampSection);
+    content.addAndMakeVisible(cabinetEqSection);
+    content.addChildComponent(toneMatchSection);
 
-    // Create the 9 stompbox pedals
+    // Create the stompbox pedals
     auto onPedalToggle = [this]() { signalChainBar.refreshFromChain(); };
     auto& ml = processor.getMidiLearnManager();
 
@@ -99,9 +127,15 @@ ToneForgeAudioProcessorEditor::ToneForgeAudioProcessorEditor(ToneForgeAudioProce
         { { "DRV", ParamIDs::tsDrive }, { "TON", ParamIDs::tsTone }, { "LVL", ParamIDs::tsLevel } },
         apvts, ml, onPedalToggle));
 
+    pedalCards.add(new PedalCardComponent(
+        ToneForge::NodeId::Distortion, "DIST", juce::Colour(0xffef4444), ParamIDs::distBypass,
+        { { "GAIN", ParamIDs::distGain }, { "FILT", ParamIDs::distFilter }, { "LVL", ParamIDs::distLevel } },
+        apvts, ml, onPedalToggle));
+
     auto* wahCard = new PedalCardComponent(
-        ToneForge::NodeId::Wah, "WAH", juce::Colour(0xfff97316), ParamIDs::wahBypass,
-        { { "POS", ParamIDs::wahPosition }, { "Q", ParamIDs::wahQ }, { "MIX", ParamIDs::wahMix } },
+        ToneForge::NodeId::Wah, "AUTO-WAH", juce::Colour(0xfff97316), ParamIDs::wahBypass,
+        { { "SENS", ParamIDs::wahSens }, { "BASE", ParamIDs::wahPosition },
+          { "Q", ParamIDs::wahQ }, { "MIX", ParamIDs::wahMix } },
         apvts, ml, onPedalToggle);
     wahCard->setExpressionMidiParam(ParamIDs::wahPosition);
     pedalCards.add(wahCard);
@@ -140,7 +174,7 @@ ToneForgeAudioProcessorEditor::ToneForgeAudioProcessorEditor(ToneForgeAudioProce
     pedalCards.add(dblCard);
 
     for (auto* card : pedalCards)
-        addAndMakeVisible(card);
+        content.addAndMakeVisible(card);
 
     setActiveTab(0);
     rebuildPedalRackOrder();
@@ -240,14 +274,24 @@ void ToneForgeAudioProcessorEditor::loadUserPreset()
 void ToneForgeAudioProcessorEditor::paint(juce::Graphics& g)
 {
     g.fillAll(Colors::bgDark);
+}
+
+void ToneForgeAudioProcessorEditor::EditorContent::paint(juce::Graphics& g)
+{
+    editor.paintContent(g);
+}
+
+void ToneForgeAudioProcessorEditor::paintContent(juce::Graphics& g)
+{
+    g.fillAll(Colors::bgDark);
 
     // Top bar header strip
-    auto header = getLocalBounds().removeFromTop(64).toFloat();
+    auto header = juce::Rectangle<int>(0, 0, 1280, 820).removeFromTop(64).toFloat();
     g.setGradientFill(juce::ColourGradient(juce::Colour(0xff181c24), 0.0f, 0.0f,
                                            Colors::bgDark, 0.0f, header.getBottom(), false));
     g.fillRect(header);
     g.setColour(Colors::borderSubtle);
-    g.drawHorizontalLine(63, 0.0f, static_cast<float>(getWidth()));
+    g.drawHorizontalLine(63, 0.0f, 1280.0f);
 
     // Brand logo
     g.setColour(Colors::textPrimary);
@@ -260,7 +304,9 @@ void ToneForgeAudioProcessorEditor::paint(juce::Graphics& g)
 
 void ToneForgeAudioProcessorEditor::resized()
 {
-    auto area = getLocalBounds();
+    content.setBounds(0, 0, 1280, 820);
+    content.setTransform(juce::AffineTransform::scale(static_cast<float>(getWidth()) / 1280.0f));
+    auto area = content.getLocalBounds();
 
     // 1. Top Bar (64px)
     auto topBar = area.removeFromTop(64).reduced(8, 6);
@@ -282,7 +328,7 @@ void ToneForgeAudioProcessorEditor::resized()
     outLabel.setBounds(outCol.removeFromBottom(12));
     outputMasterSlider.setBounds(outCol);
 
-    auto pitchCol = topBar.removeFromRight(56);
+    auto pitchCol = topBar.removeFromRight(70);
     pitchLabel.setBounds(pitchCol.removeFromBottom(12));
     pitchSlider.setBounds(pitchCol);
 

@@ -1,6 +1,7 @@
 #include "SignalChain.h"
 #include <algorithm>
 #include <bitset>
+#include <vector>
 
 namespace ToneForge
 {
@@ -13,6 +14,7 @@ namespace ToneForge
         make(NodeId::Compressor,   std::make_unique<CompressorPedal>());
         make(NodeId::Overdrive,    std::make_unique<OverdrivePedal>());
         make(NodeId::TubeScreamer, std::make_unique<TubeScreamerPedal>());
+        make(NodeId::Distortion,   std::make_unique<DistortionPedal>());
         make(NodeId::Wah,          std::make_unique<WahPedal>());
 
         auto amp = std::make_unique<AmpNode>();
@@ -137,17 +139,47 @@ namespace ToneForge
     void SignalChain::deserializeOrder(const juce::String& csv)
     {
         auto tokens = juce::StringArray::fromTokens(csv, ",", "");
-        if (tokens.size() != static_cast<int>(kNumChainNodes))
-            return;
-
-        std::array<NodeId, kNumChainNodes> parsed {};
-        for (int i = 0; i < static_cast<int>(kNumChainNodes); ++i)
+        std::vector<NodeId> parsed;
+        std::bitset<kNumChainNodes> seen;
+        for (const auto& token : tokens)
         {
-            const int v = tokens[i].getIntValue();
+            const auto trimmed = token.trim();
+            if (trimmed.isEmpty() || !trimmed.containsOnly("0123456789"))
+                continue;
+            const int v = trimmed.getIntValue();
             if (v < 0 || v >= static_cast<int>(kNumChainNodes))
-                return;
-            parsed[static_cast<size_t>(i)] = static_cast<NodeId>(v);
+                continue;
+            const auto index = static_cast<size_t>(v);
+            if (seen.test(index))
+                continue;
+            parsed.push_back(static_cast<NodeId>(v));
+            seen.set(index);
         }
-        setOrder(parsed);
+
+        const auto defaultOrder = getDefaultChainOrder();
+        for (const auto id : defaultOrder)
+        {
+            const auto index = static_cast<size_t>(id);
+            if (seen.test(index))
+                continue;
+
+            auto predecessor = std::find(defaultOrder.begin(), defaultOrder.end(), id);
+            if (predecessor == defaultOrder.begin())
+                parsed.insert(parsed.begin(), id);
+            else
+            {
+                const auto previous = *(predecessor - 1);
+                const auto previousPosition = std::find(parsed.begin(), parsed.end(), previous);
+                if (previousPosition == parsed.end())
+                    parsed.insert(parsed.begin(), id);
+                else
+                    parsed.insert(previousPosition + 1, id);
+            }
+            seen.set(index);
+        }
+
+        std::array<NodeId, kNumChainNodes> completed {};
+        std::copy(parsed.begin(), parsed.end(), completed.begin());
+        setOrder(completed);
     }
 }

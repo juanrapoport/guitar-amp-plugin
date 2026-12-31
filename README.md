@@ -7,22 +7,23 @@ Audio plugin for electric guitar built with **JUCE 8**, **NeuralAmpModelerCore**
 ### Signal Chain (User-Reorderable)
 - **Fixed Input Stage**: Input Gain, Input Peak Meter, Smart Noise Gate (Threshold / Attack / Release with hysteresis), and Chromatic Pitch Tuner (YIN autocorrelation).
 - **Dynamic Drag & Drop Chain**: Every stompbox, Amplifier, EQ, and Cabinet is an interchangeable `ChainNode`. Drag blocks in the top signal-chain bar or drag pedals by their headers to reorder (e.g., Delay pre-amp or Reverb post-cab). Chain order persists in DAW state and presets.
-- **9 Stompboxes** (each with bypass footswitch, LED, and MIDI Learn):
+- **10 Stompboxes** (each with bypass footswitch, LED, and MIDI Learn):
   1. **Compressor** (Threshold, Ratio, Attack, Release + auto makeup)
   2. **OD-1 Overdrive** (2x/4x oversampled asymmetric soft clipping: Drive, Tone, Level)
   3. **TS808 Tube Screamer** (2x/4x oversampled 720 Hz HPF mid-hump + symmetric soft clipping: Drive, Tone, Level)
-  4. **Wah / Expression** (Swept resonant bandpass filter, MIDI CC expression controllable)
-  5. **Chorus** (Quadrature stereo LFO modulated fractional delay: Rate, Depth, Mix)
-  6. **Delay** (Feedback delay with host tempo sync via `AudioPlayHead` BPM)
-  7. **Reverb** (`juce::dsp::Reverb`: Size, Damping, Mix)
-  8. **Freeze / Sustain** (Overlap-add Hann-windowed granular loop freezer with Hold toggle)
-  9. **Doubler / Looper** (Stereo ADT Haas/modulated doubler + 30s Record / Play / Overdub / Clear stereo looper)
+  4. **RAT-style DIST** (2x/4x oversampled gain, reverse tone filter, and level)
+  5. **Auto-Wah / Expression** (Envelope-controlled resonant sweep, MIDI CC base position)
+  6. **Chorus** (Quadrature stereo LFO modulated fractional delay: Rate, Depth, Mix)
+  7. **Delay** (Feedback delay with host tempo sync via `AudioPlayHead` BPM)
+  8. **Reverb** (`juce::dsp::Reverb`: Size, Damping, Mix)
+  9. **Freeze / Sustain** (Overlap-add Hann-windowed granular loop freezer with Hold toggle)
+  10. **Doubler / Looper** (Stereo ADT Haas/modulated doubler + 30s Record / Play / Overdub / Clear stereo looper)
 - **Amplifier Section (2 Engines)**:
   - **NAM Neural Engine**: Loads `.nam` models from disk via `NeuralAmpModelerCore` with loudness compensation.
-  - **3 Internal Emulated Amps** (2x/4x oversampled with custom waveshaping & tone stacks):
+  - **3 Internal Emulated Amps** (2x/4x oversampled with model-specific stages and tone stacks):
     - *Jazz Chorus 120* (bright clean solid-state + optional integrated stereo JC Chorus)
-    - *EVH 5150* (cascaded compressed high-gain tube saturation)
-    - *Mesa Dual Rectifier* (abundant lows, mid-scoop, thick rectified saturation)
+    - *EVH 5150* (four biased triode stages, sagging power amp, and 5150 voicing)
+    - *Mesa Dual Rectifier* (three-stage modern preamp, stronger sag, and mid-scooped voicing)
 - **4-Band Post EQ**: Biquad Bass / Mid / Treble / Presence with bypass.
 - **Dual-Mic Cabinet IR**: Parallel `juce::dsp::Convolution` engines (Mic A + Mic B) with 3 embedded speaker IRs (`4x12 V30 SM57`, `4x12 Greenback U87`, `2x12 Jazz R121`), disk `.wav` IR loaders for each mic, A/B Mix, Mic Position/Tone, and Cab Bypass.
 - **Fixed Output Stage**: Real-time **Rubber Band** Pitch Shifter (±12 semitones, zero-latency bypass at 0 st), Master Volume, safety ceiling, and Output Peak Meter.

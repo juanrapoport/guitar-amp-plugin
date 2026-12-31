@@ -22,14 +22,25 @@ public:
     void resized() override;
 
 private:
+    class EditorContent final : public juce::Component
+    {
+    public:
+        explicit EditorContent(ToneForgeAudioProcessorEditor& editorRef) : editor(editorRef) {}
+        void paint(juce::Graphics& g) override;
+    private:
+        ToneForgeAudioProcessorEditor& editor;
+    };
+
     void timerCallback() override;
     void rebuildPedalRackOrder();
     void setActiveTab(int tabIndex);
     void saveUserPreset();
     void loadUserPreset();
+    void paintContent(juce::Graphics& g);
 
     ToneForgeAudioProcessor& processor;
     ToneForgeUI::ToneForgeLookAndFeel lookAndFeel;
+    EditorContent content;
 
     // Navigation tabs (0 = Rig, 1 = Tone Match)
     int activeTab = 0;
